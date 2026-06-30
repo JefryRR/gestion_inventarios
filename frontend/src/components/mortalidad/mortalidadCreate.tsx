@@ -1,0 +1,242 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router";
+// @ts-ignore: api helper is a JS module without generated declarations
+import { apiFetch } from "@/services/api";
+
+type MortalidadFormState = {
+	lote_id: number;
+	fecha_reporte: string;
+	cantidad: number;
+	observacion: string | null;
+	user_id: number;
+};
+
+type LoteOption = {
+	id_lote: number;
+	nombre_lote: string;
+	nombre_especie?: string;
+	nombre_categoria?: string;
+};
+
+
+const initialState: MortalidadFormState = {
+	lote_id: 0,
+	fecha_reporte: "",
+	cantidad: 0,
+	observacion: null,
+	user_id: 0,
+};
+
+export default function MortalidadCreate() {
+	const navigate = useNavigate();
+	const [form, setForm] = useState<MortalidadFormState>(initialState);
+	const [loading, setLoading] = useState(false);
+	const [loadingLotes, setLoadingLotes] = useState(false);
+	const [lotes, setLotes] = useState<LoteOption[]>([]);
+	const [success, setSuccess] = useState<string | null>(null);
+	const [error, setError] = useState<string | null>(null);
+
+	useEffect(() => {
+		let mounted = true;
+
+		const loadLotes = async () => {
+			setLoadingLotes(true);
+
+			const extractLotes = (data: any): LoteOption[] =>
+				Array.isArray(data?.lotes) ? data.lotes :
+					Array.isArray(data) ? data : [];
+
+			const resultados: LoteOption[] = [];
+
+			try { resultados.push(...extractLotes(await apiFetch("lotes_prod/all-lotes_prod?estado=activo"))); } catch { }
+			try { resultados.push(...extractLotes(await apiFetch("lotes_prod/all-lotes_prod?estado=cuarentena"))); } catch { }
+			try { resultados.push(...extractLotes(await apiFetch("lotes_prod/all-lotes_prod?estado=listo_cosecha"))); } catch { }
+
+			if (!mounted) return;
+
+			setLotes(resultados);
+			setLoadingLotes(false);
+		};
+
+		loadLotes();
+
+		return () => {
+			mounted = false;
+		};
+	}, []);
+
+	const handleChange =
+		(field: keyof MortalidadFormState) =>
+			(event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+				const value = event.target.value;
+
+				if (field === "cantidad" || field === "lote_id" || field === "user_id") {
+					setForm((current) => ({ ...current, [field]: Number(value) }));
+					return;
+				}
+
+				if (field === "observacion") {
+					setForm((current) => ({ ...current, observacion: value || null }));
+					return;
+				}
+
+				setForm((current) => ({ ...current, [field]: value }));
+			};
+
+	const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+		event.preventDefault();
+		setLoading(true);
+		setError(null);
+		setSuccess(null);
+
+		if (!form.lote_id || form.lote_id === 0) {
+			setError("Selecciona un lote");
+			setLoading(false);
+			return;
+		}
+
+
+		if (form.cantidad <= 0) {
+			setError("La cantidad debe ser mayor a cero");
+			setLoading(false);
+			return;
+		}
+
+		try {
+			const payload = {
+				lote_id: Number(form.lote_id),
+				fecha_reporte: form.fecha_reporte,
+				cantidad: Number(form.cantidad),
+				observacion: form.observacion ? form.observacion.trim() : null,
+			};
+
+			const data = await apiFetch("mortalidad/create", {
+				method: "POST",
+				body: payload,
+			});
+
+			setSuccess(data?.message || "Registro de mortalidad creado correctamente");
+			setForm(initialState);
+			navigate("/mortalidad");
+		} catch (requestError: any) {
+			setError(requestError?.detail || requestError?.message || "Ocurrió un error al crear el registro de mortalidad");
+		} finally {
+			setLoading(false);
+		}
+	};
+
+	return (
+		<>
+			<div className="rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-white/[0.03]">
+				<div className="flex flex-col gap-2 border-b border-gray-200 px-5 py-4 dark:border-gray-800 sm:flex-row sm:items-center sm:justify-between">
+					<div>
+						<h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">Nueva mortalidad</h3>
+						<p className="text-sm text-gray-500 dark:text-gray-400">Registra la mortalidad ocurrida en un lote.</p>
+					</div>
+
+					<Link
+						to="/mortalidad"
+						className="inline-flex items-center justify-center rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/[0.03]"
+					>
+						Volver a mortalidad
+					</Link>
+				</div>
+
+				<form onSubmit={handleSubmit} className="p-5 lg:p-6">
+					<div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+						<div>
+							<label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+								Lote <span className="text-error-500">*</span>
+							</label>
+							<select
+								value={form.lote_id}
+								onChange={handleChange("lote_id")}
+								className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 outline-none dark:border-gray-700 dark:text-white/90"
+								required
+								disabled={loadingLotes || lotes.length === 0}
+							>
+								<option value={0} disabled>
+									{loadingLotes ? "Cargando lotes..." : "Selecciona un lote"}
+								</option>
+								{lotes.map((lote) => (
+									<option key={lote.id_lote} value={lote.id_lote}>
+										{lote.nombre_lote} {lote.nombre_especie ? `- ${lote.nombre_especie}` : ""}
+									</option>
+								))}
+							</select>
+						</div>
+
+						<div>
+							<label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+								Fecha de reporte <span className="text-error-500">*</span>
+							</label>
+							<input
+								type="datetime-local"
+								value={form.fecha_reporte}
+								onChange={handleChange("fecha_reporte")}
+								className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 outline-none focus:border-brand-300 dark:border-gray-700 dark:text-white/90 dark:focus:border-brand-800"
+								required
+							/>
+						</div>
+
+						<div>
+							<label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+								Cantidad <span className="text-error-500">*</span>
+							</label>
+							<input
+								type="number"
+								value={form.cantidad}
+								onChange={handleChange("cantidad")}
+								min={1}
+								className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 outline-none focus:border-brand-300 dark:border-gray-700 dark:text-white/90 dark:focus:border-brand-800"
+								required
+							/>
+						</div>
+
+						<div>
+							<label htmlFor="observacion" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+								Observación
+							</label>
+							<input
+								type="text"
+								id="observacion"
+								value={form.observacion || ""}
+								onChange={(e) => setForm({ ...form, observacion: e.target.value })}
+								className="mt-1 block w-full rounded-md focus:border-gray-300 border border-gray-300 bg-white py-2 px-3 shadow-sm focus:outline-none focus:ring-gray-500 dark:border-gray-700 dark:bg-white/[0.03] dark:text-gray-300"
+								placeholder="Observación"
+							/>
+						</div>
+					</div>
+
+					{error && (
+						<div className="mt-5 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400">
+							{error}
+						</div>
+					)}
+
+					{success && (
+						<div className="mt-5 rounded-lg border border-success-200 bg-success-50 px-4 py-3 text-sm text-success-700 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-400">
+							{success}
+						</div>
+					)}
+
+					<div className="mt-6 flex flex-wrap gap-3">
+						<button
+							type="submit"
+							disabled={loading}
+							className="inline-flex items-center justify-center rounded-lg bg-green-600 px-5 py-3 text-sm font-medium text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
+						>
+							{loading ? "Guardando..." : "Registrar mortalidad"}
+						</button>
+						<Link
+							to="/mortalidad"
+							className="inline-flex items-center justify-center rounded-lg border border-gray-300 px-5 py-3 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/[0.03]"
+						>
+							Cancelar
+						</Link>
+					</div>
+				</form>
+			</div>
+		</>
+	);
+}

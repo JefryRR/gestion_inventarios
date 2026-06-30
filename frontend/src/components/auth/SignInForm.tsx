@@ -1,0 +1,143 @@
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { EyeCloseIcon, EyeIcon } from "../../icons";
+import Label from "../form/Label";
+import Input from "../form/input/InputField";
+// import Checkbox from "../form/input/Checkbox";
+import Button from "../ui/button/Button";
+// @ts-ignore: auth service is a JS module without types
+import { login } from "../../services/auth";
+
+export default function SignInForm() {
+  const [showPassword, setShowPassword] = useState(false);
+  // const [isChecked, setIsChecked] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const navigate = useNavigate();
+
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setError(null);
+
+    const cleanEmail = email.trim();
+    const cleanPassword = password.trim();
+
+    if (!cleanEmail && !cleanPassword) {
+      setError("Debe ingresar el correo y la contraseña");
+      return;
+    }
+
+    if (!cleanEmail) {
+      setError("Debe ingresar el correo");
+      return;
+    }
+
+    if (!cleanPassword) {
+      setError("Debe ingresar la contraseña");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const data = await login(cleanEmail, cleanPassword);
+      if (data?.access_token) {
+        localStorage.setItem("token", data.access_token);
+        if (data?.user) {
+          localStorage.setItem("user", JSON.stringify(data.user));
+        }
+        navigate("/dashboard");
+      } else {
+        setError("Respuesta inválida del servidor");
+      }
+    } catch (err: any) {
+      setError(err?.message || "Error al iniciar sesión");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col flex-1">
+      <div className="flex flex-col justify-center flex-1 w-full max-w-md mx-auto">
+        <div>
+          <div className="mb-5 sm:mb-8">
+            <h1 className="mb-2 font-semibold text-gray-800 text-title-sm dark:text-white/90 sm:text-title-md">
+              Iniciar sesión
+            </h1>
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              Ingrese su correo y contraseña para acceder al sistema de gestión de inventarios.
+            </p>
+          </div>
+
+          <div>
+            <form onSubmit={handleSubmit}>
+              <div className="space-y-6">
+                <div>
+                  <Label>
+                    Usuario <span className="text-error-500">*</span>
+                  </Label>
+                  <Input
+                    type="email"
+                    placeholder="ejemplo@gmail.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
+
+                <div>
+                  <Label>
+                    Contraseña <span className="text-error-500">*</span>
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      type={showPassword ? "text" : "password"}
+                      placeholder="Ingrese su contraseña"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                    <span
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute z-30 -translate-y-1/2 cursor-pointer right-4 top-1/2"
+                    >
+                      {showPassword ? (
+                        <EyeIcon className="fill-gray-500 dark:fill-gray-400 size-5" />
+                      ) : (
+                        <EyeCloseIcon className="fill-gray-500 dark:fill-gray-400 size-5" />
+                      )}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <Link
+                    to="/forgotPassword"
+                    className="text-sm text-gray-500 hover:text-gray-600 dark:text-gray-400"
+                  >
+                    Olvidé mi contraseña
+                  </Link>
+                </div>
+
+                {error && (
+                  <div className="text-sm text-center text-error-500">{error}</div>
+                )}
+
+                <div>
+                  <Button
+                    className="w-full py-2.5 text-sm font-medium text-white transition-all duration-200 bg-brand-600 rounded-lg hover:bg-brand-700 focus:outline-none focus:ring-4 focus:ring-brand-300 dark:bg-brand-600 dark:hover:bg-brand-700 dark:focus:ring-brand-800"
+                    size="sm"
+                    onClick={() => handleSubmit()}
+                    disabled={loading}
+                  >
+                    {loading ? "Iniciando..." : "Ingresar"}
+                  </Button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
